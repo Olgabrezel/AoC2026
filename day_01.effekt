@@ -1,25 +1,25 @@
 import aoc
+import nonstdlib
+
 import dictionary
+import exception
 
 val DAY = 1
 
 def bothParts() { sortCriterion: (Int, Int) => Bool }: Unit / { aocInput, aocResult } = {
     val input = do aocInput()
 
-    with crash("Fail occurred during execution!")
     var commonIds: Dictionary[Int] = empty()
-
     input.split("\n").foreach { line =>
-        commonIds.lookup(line) match {
-            case None() => commonIds.insert(line, 1)
-            case Some(cnt) => commonIds.insert(line, cnt + 1)
-        }
+        commonIds.insert(line,
+            commonIds.lookup(line).getOrElse { => 0 } + 1
+        )
     }
 
     val product = list::collect { commonIds.eachTagged() }
         .sortBy { case Tagged(_, x), Tagged(_, y) => sortCriterion(x, y) }
         .take(3)
-        .map { case Tagged(k, _) => k.toString().toInt() }
+        .map { case Tagged(k, _) => on[WrongFormat].panic { k.toString().toIntWithException() } }
         .foldLeft(1) { (x, y) => x * y }
 
     do aocResult(product.show())
