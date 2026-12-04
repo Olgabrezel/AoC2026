@@ -1,0 +1,76 @@
+import aoc
+import dictionary
+
+val DAY = 1
+
+def bothParts() { sortCriterion: (Int, Int) => Bool }: Unit / { aocInput, aocResult } = {
+    val input = do aocInput()
+
+    with crash("Fail occurred during execution!")
+    var commonIds: Dictionary[Int] = empty()
+
+    input.split("\n").foreach { line =>
+        commonIds.lookup(line) match {
+            case None() => commonIds.insert(line, 1)
+            case Some(cnt) => commonIds.insert(line, cnt + 1)
+        }
+    }
+
+    val product = list::collect { commonIds.eachTagged() }
+        .sortBy { case Tagged(_, x), Tagged(_, y) => sortCriterion(x, y) }
+        .take(3)
+        .map { case Tagged(k, _) => k.toString().toInt() }
+        .foldLeft(1) { (x, y) => x * y }
+
+    do aocResult(product.show())
+}
+
+def part1(): Unit / { aocInput, aocResult } =
+    bothParts { (x, y) => x >= y }
+
+def part2(): Unit / { aocInput, aocResult } =
+    bothParts { (x, y) => x <= y }
+
+def testExample() = {
+    val exampleInput = """57
+57
+55
+57
+76
+78
+57
+45
+43
+78
+43
+76
+43
+78
+57
+45
+57
+76
+43
+43
+76"""
+
+    val expectedOutput1 = "186276"
+    val expectedOutput2 = "193050"
+
+    constantInput(exampleInput) {
+        compareResultToExpected(1, expectedOutput1) { part1() }
+        compareResultToExpected(2, expectedOutput2) { part2() }
+    }
+}
+
+def runOnRealInput() = {
+    fileInput(DAY) {
+        resultToStdout(1) { part1() }
+        resultToStdout(2) { part2() }
+    }
+}
+
+def main() = {
+    testExample()
+    runOnRealInput()
+}

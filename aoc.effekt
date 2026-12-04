@@ -38,9 +38,9 @@ def resultToStdout(part: Int) { program: => Unit / aocResult }: Unit = {
 def compareResultToExpected (part: Int, expected: String) { program: => Unit / aocResult }: Unit = {
     try { program() } with aocResult { res =>
         if (res == expected) {
-            println(s"✅ Part ${part.show}: Result matches expected ${expected}")
+            println(s"✅ EXAMPLE Part ${part.show}: Result matches expected ${expected}")
         } else {
-            println(s"❌ Part ${part.show}: Expected ${expected} but got ${res}")
+            println(s"❌ EXAMPLE Part ${part.show}: Expected ${expected} but got ${res}")
         }
         // Again, no resume() here. The `program` stops once the AoC result is computed.
     }
