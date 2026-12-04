@@ -1,0 +1,117 @@
+import aoc
+import nonstdlib
+
+import dictionary
+import exception
+
+val DAY = 4
+
+// This day runs on the LLVM backend but not the JavaScript backend: There it crashes with a StackOverflow.
+// When I encountered that StackOverflow, I figured that LLVM is probably better at optimizing recursion to iteration.
+// Seems I was right!
+
+
+/// Splits the given list into equal-size sublists.
+/// If `size` does not divide the list's size, the last list of the result will be shorter.
+def subLists[A](l: List[A], size: Int): (List[List[A]], Int) = {
+    def go(l: List[A], acc: List[A], i: Int): Unit / emit[List[A]] = {
+        if (l is Cons(head, tail)) {
+            if (i + 1 == size) {
+                do emit(Cons(head, acc).reverse)
+                go(tail, Nil(), 0)
+            } else {
+                go(tail, Cons(head, acc), i + 1)
+            }
+        } else {
+            if (not(acc.isEmpty())) do emit(acc.reverse)
+        }
+    }
+
+    val lists = list::collect { go(l, Nil(), 0) }
+    (lists, lists.size())
+}
+
+def getMinimumInstructionLength(barcode: List[Char]): Int = {
+    var result = barcode.size
+
+    each(1, barcode.size + 1) { (length) {outer} =>
+        var isOk = true
+        val (lists, numLists) = subLists(barcode, length)
+
+        each(0, length) { (i) {inner} =>
+            var ins = '?'
+
+            each(0, numLists) { listIdx =>
+                val optC = lists.getOption(listIdx).unwrap().getOption(i)
+                if (optC is Some(c)) {
+                    if (c != '?') {
+                        if (ins == '?') {
+                            ins = c
+                        } else if (c != ins) {
+                            isOk = false
+                            inner.break()
+                        }
+                    }
+                }
+            }
+        }
+
+        if (isOk) {
+            result = length
+            outer.break()
+        }
+    }
+
+    result
+}
+
+def part1(): Unit / { aocInput, aocResult } = {
+    val input = do aocInput().split("\n").map { x => x.splitChars() }
+    val result = input.foldLeft(0) { (acc, barcode) =>
+        acc + getMinimumInstructionLength(barcode)
+    }
+    do aocResult(result.show)
+}
+
+def part2(): Unit / { aocInput, aocResult } = {
+    val barcode = do aocInput().split("\n").join("").splitChars()
+    val result = getMinimumInstructionLength(barcode)
+    do aocResult(result.show)
+}
+
+def testExample() = {
+    val exampleInput = """rro??
+?g
+?g???
+??r?????
+??g?
+??
+yy?v?o
+???v
+b?g??
+?y??v?or
+????r?o
+??
+?????
+?r??v?r"""
+
+    val expectedOutput1 = "31"
+    val expectedOutput2 = "16"
+
+    constantInput(exampleInput) {
+        compareResultToExpected(1, expectedOutput1) { part1() }
+        compareResultToExpected(2, expectedOutput2) { part2() }
+    }
+}
+
+def runOnRealInput() = {
+    fileInput(DAY) {
+        resultToStdout(1) { part1() }
+        resultToStdout(2) { part2() }
+    }
+}
+
+def main() = {
+    testExample()
+    runOnRealInput()
+}

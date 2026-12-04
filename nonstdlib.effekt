@@ -172,3 +172,9 @@ def splitChars(s: String): List[Char] = {
 def indexOf(s: String, c: Char): Option[Int] = {
     s.indexOf(c.toString())
 }
+
+def unwrap[A](opt: Option[A]): A =
+    opt.getOrElse { panic("Called unwrap() on a None option!") }
+
+def getOption[A](l: List[A], i: Int) =
+    try { Some(l.get(i)) } with Exception[OutOfBounds] { def raise(_, _) = None() }
