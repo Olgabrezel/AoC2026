@@ -1,0 +1,65 @@
+import aoc
+import nonstdlib
+
+import dictionary
+import exception
+
+val DAY = 2
+
+def getDistance(program: List[Char]): Int = {
+    with on[MissingValue].panic()
+
+    val sequence = "roygbv"
+    var state = 0
+    var distance = 0
+    program.foreach { c =>
+        var i = sequence.indexOf(c).value()
+        if (i <= state) {
+            distance += 6 + i - state
+        } else {
+            distance += i - state
+        }
+        state = i
+    }
+
+    return distance
+}
+
+def part1(): Unit / { aocInput, aocResult } = {
+    val input = do aocInput().splitChars()
+    do aocResult(getDistance(input).show)
+}
+
+def part2(): Unit / { aocInput, aocResult } = {
+    val input = do aocInput().splitChars()
+    with on[MissingValue].panic()
+
+    val sortSeq = "oygbvr" // red comes last as we are currently standing there
+    val sortedInput = input.sortBy { (x, y) => sortSeq.indexOf(x).value() >= sortSeq.indexOf(y).value() }
+
+    do aocResult(getDistance(sortedInput).show)
+}
+
+def testExample() = {
+    val exampleInput = """groovyyoyo"""
+
+    val expectedOutput1 = "37"
+    val expectedOutput2 = "55"
+
+    constantInput(exampleInput) {
+        compareResultToExpected(1, expectedOutput1) { part1() }
+        compareResultToExpected(2, expectedOutput2) { part2() }
+    }
+}
+
+def runOnRealInput() = {
+    fileInput(DAY) {
+        resultToStdout(1) { part1() }
+        resultToStdout(2) { part2() }
+    }
+}
+
+def main() = {
+    testExample()
+    runOnRealInput()
+}

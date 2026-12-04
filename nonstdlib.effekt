@@ -159,3 +159,16 @@ def count(l: List[Int], element: Int): Int = count(l) { x => x == element }
 /// Adaptation of the string::toInt function that uses an exception with a message instead of a failure
 def toIntWithException(s: String) =
     failureToException(WrongFormat(), "Could not convert string to int: \"" ++ s ++ "\"") { s.toInt }
+
+
+
+// More helpers I added during Advent of Code 2026
+
+def splitChars(s: String): List[Char] = {
+    with on[OutOfBounds].panic() // Splitting a string into chars should only yield 1-character strings! Nothing to worry about...
+    s.split("").map{ x => x.charAt(0) }
+}
+
+def indexOf(s: String, c: Char): Option[Int] = {
+    s.indexOf(c.toString())
+}

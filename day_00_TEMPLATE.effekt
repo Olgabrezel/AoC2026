@@ -1,4 +1,8 @@
 import aoc
+import nonstdlib
+
+import dictionary
+import exception
 
 val DAY = 0
 
