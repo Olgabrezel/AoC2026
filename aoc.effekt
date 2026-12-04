@@ -11,17 +11,11 @@ def fileInput[A] (day: Int) { program: => A / aocInput }: A = {
     val fileName = s"input${day.show.padLeft(2, '0')}.txt"
     val fileContent = readFile(fileName)
 
-    try { program() } with aocInput { =>
-        with on[IOError].panic
-        resume(fileContent)
-    }
+    try { program() } with aocInput { resume(fileContent) }
 }
 
-def constantInput[A] (input: String) { program: => A / aocInput }: A = {
-    try { program() } with aocInput {
-        resume(input)
-    }
-}
+def constantInput[A] (input: String) { program: => A / aocInput }: A =
+    try { program() } with aocInput { resume(input) }
 
 
 effect aocResult(res: String): Unit

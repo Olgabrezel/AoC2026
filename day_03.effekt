@@ -1,0 +1,112 @@
+import aoc
+import nonstdlib
+
+import dictionary
+import exception
+
+val DAY = 3
+
+def part1(): Unit / { aocInput, aocResult } = {
+    val input = do aocInput()
+    with on[MissingValue].panic()
+    with on[OutOfBounds].panic()
+
+    val grid = input.split("\n").map { line => line.splitChars() }
+
+    val height = grid.size()
+    val width = grid.head.size()
+
+    var squares = 0
+    each(0, height) { y1 =>
+        val line1 = grid.get(y1)
+        each(0, width) { x1 =>
+            if (line1.get(x1) == '#') {
+                each(y1 + 1, height) { y2 =>
+                    val x2 = x1 + y2 - y1
+                    if (x2 < width && line1.get(x2) == '#') {
+                        val line2 = grid.get(y2)
+                        if (line2.get(x1) == '#' && line2.get(x2) == '#') {
+                            squares += 1
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    do aocResult(squares.show)
+}
+
+def pointEq(p1: (Int, Int), p2: (Int, Int)): Bool =
+    p1.first == p2.first && p1.second == p2.second
+
+def pointLt(p1: (Int, Int), p2: (Int, Int)): Bool =
+    p1.second < p2.second || (p1.second == p2.second && p1.first < p2.first)
+
+def part2(): Unit / { aocInput, aocResult } = {
+    val input = do aocInput()
+    with on[MissingValue].panic()
+    with on[OutOfBounds].panic()
+
+    val grid = input.split("\n").map { line => line.splitChars() }
+
+    val height = grid.size()
+    val width = grid.head.size()
+
+    var squares = 0
+    each(0, height) { y1  =>
+        each(0, width) { (x1) {outer} =>
+            if (grid.get(y1).get(x1) != '#')
+                outer.continue()
+
+            each(0, height) { y2 =>
+                each(0, width) { x2 =>
+                    val (x3, y3) = (x2 - (y2 - y1), (y2 + (x2 - x1)))
+                    val (x4, y4) = (x3 - (y3 - y2), (y3 + (x3 - x2)))
+
+                    // All inside bounds, all pairwise distinct, (x1, y1) is the smallest (to avoid overcounting),
+                    // and, most importantly (but also most expensively due to linked lists): they all are actually trees
+                    if (0 <= y3 && y3 < height && 0 <= y4 && y4 < height && 0 <= x3 && x3 < width && 0 <= x4 && x4 < width
+                        && pointLt((x1, y1), (x2, y2)) && pointLt((x1, y1), (x3, y3)) && pointLt((x1, y1), (x4, y4))
+                        && not(pointEq((x2, y2), (x3, y3))) && not(pointEq((x2, y2), (x4, y4))) && not(pointEq((x3, y3), (x4, y4)))
+                        && grid.get(y2).get(x2) == '#' && grid.get(y3).get(x3) == '#' && grid.get(y4).get(x4) == '#') {
+
+                        squares += 1
+                    }
+                }
+            }
+        }
+    }
+
+    do aocResult(squares.show)
+}
+
+def testExample() = {
+    val exampleInput = """#..#..#
+.......
+.......
+#..#..#
+.......
+.......
+#..#..#"""
+
+    val expectedOutput1 = "5"
+    val expectedOutput2 = "6"
+
+    constantInput(exampleInput) {
+        compareResultToExpected(1, expectedOutput1) { part1() }
+        compareResultToExpected(2, expectedOutput2) { part2() }
+    }
+}
+
+def runOnRealInput() = {
+    fileInput(DAY) {
+        resultToStdout(1) { part1() }
+        resultToStdout(2) { part2() }
+    }
+}
+
+def main() = {
+    testExample()
+    runOnRealInput()
+}
