@@ -1,0 +1,47 @@
+module aoc
+
+import io/error
+import io/filesystem
+
+effect aocInput(): String
+
+def fileInput[A] (day: Int) { program: => A / aocInput }: A = {
+    // Read the file once, reuse the read fileContent every time the input is requested
+    with on[IOError].panic
+    val fileName = s"input${day.show.padLeft(2, '0')}.txt"
+    val fileContent = readFile(fileName)
+
+    try { program() } with aocInput { =>
+        with on[IOError].panic
+        resume(fileContent)
+    }
+}
+
+def constantInput[A] (input: String) { program: => A / aocInput }: A = {
+    try { program() } with aocInput {
+        resume(input)
+    }
+}
+
+
+effect aocResult(res: String): Unit
+
+def resultToStdout(part: Int) { program: => Unit / aocResult }: Unit = {
+    try { program() } with aocResult { res =>
+        println("Part " ++ part.show ++ ": " ++ res.show)
+        // We do NOT resume() here, meaning that as soon as an AoC result is computed, the `program` stops.
+        // This means we can use the aocResult effect to break out of (infinite) loops once the result
+        // is computed!
+    }
+}
+
+def compareResultToExpected (part: Int, expected: String) { program: => Unit / aocResult }: Unit = {
+    try { program() } with aocResult { res =>
+        if (res == expected) {
+            println(s"✅ Part ${part.show}: Result matches expected ${expected}")
+        } else {
+            println(s"❌ Part ${part.show}: Expected ${expected} but got ${res}")
+        }
+        // Again, no resume() here. The `program` stops once the AoC result is computed.
+    }
+}
