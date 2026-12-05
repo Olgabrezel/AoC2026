@@ -3,7 +3,7 @@ import nonstdlib
 
 import dictionary
 import exception
-import regex
+import set
 
 val DAY = 5
 
@@ -19,13 +19,13 @@ type Button {
 def parseButtons(input: List[String]): List[Button] = {
     with on[WrongFormat].panic
     input.map { x =>
-        if (regex("^\\[\\d\\]$").exec(x) is Some(_)) {
+        if (x.length == 3) {
             Append(x.substring(1, 2).toIntWithException())
-        } else if (regex("^\\[\\*\\d\\]$").exec(x) is Some(_)) {
+        } else if (x.substring(1, 2) == "*") {
             Multiply(x.substring(2, 3).toIntWithException())
-        } else if (regex("^\\[/\\d\\]$").exec(x) is Some(_)) {
+        } else if (x.substring(1, 2) == "/") {
             Divide(x.substring(2, 3).toIntWithException())
-        } else if (regex("^\\[\\d\\->\\d\\]$").exec(x) is Some(_)) {
+        } else if (x.substring(2, 4) == "->") {
             Replace(x.substring(1, 2).toIntWithException(), x.substring(4, 5).toIntWithException())
         } else if (x == "[oct]") {
             Octal()
@@ -42,14 +42,12 @@ effect chooseButton(): Button
 
 def allButtons(buttons: List[Button]) { program: => Unit / chooseButton }: Unit = {
     try { program() } with chooseButton {
-        buttons.map { x => resume(x) }
-        ()
+        buttons.foreach { x => resume(x) }
     }
 }
 
 def toBase8(num: Int): String = {
     var n = num
-    var digit = 0
     var result = ""
     while (n > 0) {
         val remainder = n.mod(8)
@@ -74,7 +72,7 @@ def simulateButton(num: Int, b: Button): Int = {
 
 def part1(): Unit / { aocInput, aocResult } = {
     val buttons = parseButtons(do aocInput().split(" "))
-    var results = Nil()
+    var results = set::empty(box { (x, y) => compareInt(x, y) })
 
     allButtons(buttons) {
         var num = 0
@@ -82,15 +80,15 @@ def part1(): Unit / { aocInput, aocResult } = {
             num = simulateButton(num, do chooseButton())
         }
         if (not(results.contains(num)))
-            results = Cons(num, results)
+            results = results.insert(num)
     }
 
-    do aocResult(results.sum().show())
+    do aocResult(results.toList().sum().show())
 }
 
 def part2(): Unit / { aocInput, aocResult } = {
     val buttons = parseButtons(do aocInput().split(" "))
-    var results = Nil()
+    var results = set::empty(box { (x, y) => compareInt(x, y) })
 
     allButtons(buttons) {
         var num = 0
@@ -99,12 +97,12 @@ def part2(): Unit / { aocInput, aocResult } = {
             if (results.contains(num) || num >= 10000) {
                 l.break()
             } else {
-                results = Cons(num, results)
+                results = results.insert(num)
             }
         }
     }
 
-    do aocResult(results.sum().show())
+    do aocResult(results.toList().sum().show())
 }
 
 def testExample() = {
