@@ -178,3 +178,21 @@ def unwrap[A](opt: Option[A]): A =
 
 def getOption[A](l: List[A], i: Int) =
     try { Some(l.get(i)) } with Exception[OutOfBounds] { def raise(_, _) = None() }
+
+// Written by AI for day 5, I couldn't stand losing time to a missing proper REPLACE function
+def replace(s: String, from: String, to: String): String = {
+  val fromLength = from.length
+  val sLength = s.length
+
+  def go(lastIndex: Int): String =
+    indexOf(s, from, lastIndex) match {
+      case None() =>
+        s.substring(lastIndex, sLength)
+      case Some(index) =>
+        s.substring(lastIndex, index) ++ to ++
+          go(index + fromLength)
+    }
+
+  if (fromLength == 0) s
+  else go(0)
+}

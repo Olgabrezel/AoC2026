@@ -1,0 +1,132 @@
+import aoc
+import nonstdlib
+
+import dictionary
+import exception
+import regex
+
+val DAY = 5
+
+type Button {
+    Append(v: Int)
+    Multiply(v: Int)
+    Divide(v: Int)
+    Replace(from: Int, to: Int)
+    Octal()
+    Backspace()
+}
+
+def parseButtons(input: List[String]): List[Button] = {
+    with on[WrongFormat].panic
+    input.map { x =>
+        if (regex("^\\[\\d\\]$").exec(x) is Some(_)) {
+            Append(x.substring(1, 2).toIntWithException())
+        } else if (regex("^\\[\\*\\d\\]$").exec(x) is Some(_)) {
+            Multiply(x.substring(2, 3).toIntWithException())
+        } else if (regex("^\\[/\\d\\]$").exec(x) is Some(_)) {
+            Divide(x.substring(2, 3).toIntWithException())
+        } else if (regex("^\\[\\d\\->\\d\\]$").exec(x) is Some(_)) {
+            Replace(x.substring(1, 2).toIntWithException(), x.substring(4, 5).toIntWithException())
+        } else if (x == "[oct]") {
+            Octal()
+        } else if (x == "[bksp]") {
+            Backspace()
+        } else {
+            do raise(WrongFormat(), "Invalid button: " ++ x)
+            <>
+        }
+    }
+}
+
+effect chooseButton(): Button
+
+def allButtons(buttons: List[Button]) { program: => Unit / chooseButton }: Unit = {
+    try { program() } with chooseButton {
+        buttons.map { x => resume(x) }
+        ()
+    }
+}
+
+def toBase8(num: Int): String = {
+    var n = num
+    var digit = 0
+    var result = ""
+    while (n > 0) {
+        val remainder = n.mod(8)
+        n = (n - remainder) / 8
+        result = remainder.show ++ result
+    }
+
+    if (result == "") "0" else result
+}
+
+def simulateButton(num: Int, b: Button): Int = {
+    with on[WrongFormat].panic
+    b match {
+        case Append(x) => 10 * num + x
+        case Multiply(x) => num * x
+        case Divide(x) => num / x
+        case Replace(x, y) => num.show().replace(x.show(), y.show()).toIntWithException()
+        case Octal() => num.toBase8().toIntWithException()
+        case Backspace() => num / 10
+    }
+}
+
+def part1(): Unit / { aocInput, aocResult } = {
+    val buttons = parseButtons(do aocInput().split(" "))
+    var results = Nil()
+
+    allButtons(buttons) {
+        var num = 0
+        each(0, 3) { _ =>
+            num = simulateButton(num, do chooseButton())
+        }
+        if (not(results.contains(num)))
+            results = Cons(num, results)
+    }
+
+    do aocResult(results.sum().show())
+}
+
+def part2(): Unit / { aocInput, aocResult } = {
+    val buttons = parseButtons(do aocInput().split(" "))
+    var results = Nil()
+
+    allButtons(buttons) {
+        var num = 0
+        loop { {l} =>
+            num = simulateButton(num, do chooseButton())
+            if (results.contains(num) || num >= 10000) {
+                l.break()
+            } else {
+                results = Cons(num, results)
+            }
+        }
+    }
+
+    do aocResult(results.sum().show())
+}
+
+def testExample() = {
+    val exampleInput = """[9] [*9] [/2] [1->9] [oct] [bksp]"""
+
+    val expectedOutput1 = "4268"
+    val expectedOutput2 = "35332647"
+
+    constantInput(exampleInput) {
+        compareResultToExpected(1, expectedOutput1) { part1() }
+        compareResultToExpected(2, expectedOutput2) { part2() }
+    }
+}
+
+def runOnRealInput() = {
+    fileInput(DAY) {
+        resultToStdout(1) { part1() }
+        resultToStdout(2) { part2() }
+    }
+}
+
+def main() = {
+    testExample()
+    runOnRealInput()
+}
