@@ -1,7 +1,13 @@
 module aoc
 
+import array
 import io/error
 import io/filesystem
+import map
+import ref
+import set
+
+import nonstdlib
 
 effect aocInput(): String
 
@@ -37,5 +43,196 @@ def compareResultToExpected (part: Int, expected: String) { program: => Unit / a
             println(s"❌ EXAMPLE Part ${part.show}: Expected ${expected} but got ${res}")
         }
         // Again, no resume() here. The `program` stops once the AoC result is computed.
+    }
+}
+
+// ========== DIJKSTRA ==========
+
+record BinaryHeapEntry[A](
+    priority: Double,
+    value: A
+)
+
+record BinaryHeap[A](
+    arr: Array[BinaryHeapEntry[A]],
+    size: Ref[Int]
+)
+
+namespace binheap {
+    def left(i: Int) = 2 * i + 1
+    def right(i: Int) = 2 * i + 2
+    def parent(i: Int) = (i - 1) / 2
+
+    def findKey[A](bh: BinaryHeap[A], value: A, priority: Double) { eq: (A, A) => Bool }: Option[Int] = {
+        def go(i: Int): Option[Int] / {} = {
+            if (i < bh.size().get()) {
+                bh.arr.get(i) match {
+                    case BinaryHeapEntry(prio, x) and eq(x, value) => Some(i)
+                    case BinaryHeapEntry(prio, _) and prio < priority  => go(left(i)) match {
+                        case Some(found) => Some(found)
+                        case None() => go(right(i))
+                    }
+                    case _ => None()
+                }
+            } else {
+                None()
+            }
+        }
+
+        go(0)
+    }
+
+    def minHeapify[A](bh: BinaryHeap[A], key: Int): Unit = {
+        val l = left(key)
+        val r = right(key)
+        var smallest = key
+
+        if (l < bh.size.get() && bh.arr.get(l).priority < bh.arr.get(smallest).priority)
+            smallest = l
+
+        if (r < bh.size.get() && bh.arr.get(r).priority < bh.arr.get(smallest).priority)
+            smallest = r
+
+        if (smallest != key) {
+            bh.arr.swap(key, smallest)
+            minHeapify(bh, smallest)
+        }
+    }
+}
+
+def empty[A](capacity: Int, init: A): BinaryHeap[A] =
+    BinaryHeap(array(capacity, BinaryHeapEntry(0.0, init)), ref(0))
+
+def isEmpty[A](bh: BinaryHeap[A]) = bh.size.get() == 0
+
+def getMin[A](bh: BinaryHeap[A]) = {
+    if (bh.size.get() == 0) // heap is empty
+        None()
+    else
+        Some(bh.arr.get(0))
+}
+
+def insert[A](bh: BinaryHeap[A], value: A, priority: Double): Bool = {
+    if (bh.size.get() == bh.arr.size()) { // heap is full
+        false
+    } else {
+        bh.arr.set(bh.size.get(), BinaryHeapEntry(priority, value))
+        var i = bh.size.get()
+        bh.size.set(i + 1)
+
+        while (i != 0 && bh.arr.get(i).priority < bh.arr.get(binheap::parent(i)).priority) {
+            bh.arr.swap(i, binheap::parent(i))
+            i = binheap::parent(i)
+        }
+
+        true
+    }
+}
+
+def decreaseKey[A](bh: BinaryHeap[A], value: A, oldPriority: Double, newPriority: Double) { eq: (A, A) => Bool } = {
+    val keyOpt = binheap::findKey(bh, value, oldPriority) { eq }
+    if (keyOpt is Some(key)) {
+        var i = key
+        bh.arr.set(i, BinaryHeapEntry(newPriority, value))
+
+        while (i != 0 && bh.arr.get(i).priority < bh.arr.get(binheap::parent(i)).priority) {
+            bh.arr.swap(i, binheap::parent(i))
+            i = binheap::parent(i)
+        }
+
+        true
+    } else {
+        false
+    }
+}
+
+def extractMin[A](bh: BinaryHeap[A]): Option[BinaryHeapEntry[A]] = bh.size.get() match {
+    case 0 => None()
+    case 1 => {
+        bh.size().set(0)
+        Some(bh.arr.get(0))
+    }
+    case n => {
+        val root = bh.arr.get(0)
+        bh.arr.set(0, bh.arr.get(n - 1))
+        bh.size.set(n - 1)
+        binheap::minHeapify(bh, 0)
+        Some(root)
+    }
+}
+
+record DijkstraEdge[TId](
+    toNodeId: TId,
+    weight: Double
+)
+
+record DijkstraNode[TId, TData](
+    id: TId,
+    edges: List[DijkstraEdge[TId]],
+    dist: Double,
+    predecessors: List[TId],
+    data: TData
+)
+
+def newDijkstraNode[TId, TData](id: TId, weight: Double, data: TData) =
+    DijkstraNode(id, Nil(), weight, Nil(), data)
+
+def setDist[TId, TData](node: DijkstraNode[TId, TData], dist: Double) =
+        DijkstraNode(node.id, node.edges, dist, node.predecessors, node.data)
+
+def addEdge[TId, TData](node: DijkstraNode[TId, TData], toNodeId: TId, weight: Double) =
+    DijkstraNode(node.id, Cons(DijkstraEdge(toNodeId, weight), node.edges), node.dist, node.predecessors, node.data)
+
+def addPredecessor[TId, TData](node: DijkstraNode[TId, TData], predecessorId: TId) =
+    DijkstraNode(node.id, node.edges, node.dist, Cons(predecessorId, node.predecessors), node.data)
+
+def replacePredecessors[TId, TData](node: DijkstraNode[TId, TData], predecessorId: TId) =
+    DijkstraNode(node.id, node.edges, node.dist, Cons(predecessorId, Nil()), node.data)
+
+def dijkstra[TId, TData](nodes: Map[TId, DijkstraNode[TId, TData]], startId: TId, endIds: Option[List[TId]], compare: (TId, TId) => Ordering at {}): (Map[TId, DijkstraNode[TId, TData]], Option[List[TId]]) = {
+    def eq(x: TId, y: TId): Bool = if (compare(x, y) is Equal()) true else false
+    var nodes = nodes
+
+    nodes = nodes.put(startId, nodes.get(startId).unwrap().setDist(0.0))
+    var Q: BinaryHeap[TId] = empty(nodes.size(), startId)
+    var enqueued: Set[TId] = empty(compare)
+
+    nodes.foreach { (nodeId, node) =>
+        Q.insert(nodeId, node.dist)
+        enqueued = enqueued.insert(nodeId)
+    }
+
+    loop { {l} =>
+        val first = Q.extractMin()
+        if (first is None)
+            l.break()
+
+        val uId = first.unwrap()
+        val u = nodes.get(uId.value).unwrap()
+
+        if (endIds is Some(theEndIds))
+            if (theEndIds.contains(u.id) { eq })
+                l.break()
+
+        u.edges.foreach { e =>
+            if (enqueued.contains(e.toNodeId)) {
+                val toNode = nodes.get(e.toNodeId).unwrap()
+                val newDist = u.dist + e.weight
+                if (newDist < toNode.dist) {
+                    nodes = nodes.put(toNode.id, toNode.setDist(newDist).replacePredecessors(u.id))
+                    val _ = Q.decreaseKey(toNode.id, toNode.dist, newDist) { eq }
+                } else if (newDist == toNode.dist) {
+                    nodes = nodes.put(toNode.id, toNode.addPredecessor(u.id))
+                }
+            }
+        }
+    }
+
+    if (endIds is Some(theEndIds)) {
+        var path = Nil()
+
+        (nodes, Some(path))
+    } else {
+        (nodes, None())
     }
 }
