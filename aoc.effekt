@@ -64,11 +64,11 @@ namespace binheap {
     def parent(i: Int) = (i - 1) / 2
 
     def findKey[A](bh: BinaryHeap[A], value: A, priority: Double) { eq: (A, A) => Bool }: Option[Int] = {
-        def go(i: Int): Option[Int] / {} = {
+        def go(i: Int): Option[Int] = {
             if (i < bh.size().get()) {
                 bh.arr.get(i) match {
                     case BinaryHeapEntry(prio, x) and eq(x, value) => Some(i)
-                    case BinaryHeapEntry(prio, _) and prio < priority  => go(left(i)) match {
+                    case BinaryHeapEntry(prio, _) and prio <= priority  => go(left(i)) match {
                         case Some(found) => Some(found)
                         case None() => go(right(i))
                     }
@@ -204,7 +204,7 @@ def dijkstra[TId, TData](nodes: Map[TId, DijkstraNode[TId, TData]], startId: TId
 
     loop { {l} =>
         val first = Q.extractMin()
-        if (first is None)
+        if (first is None())
             l.break()
 
         val uId = first.unwrap()
