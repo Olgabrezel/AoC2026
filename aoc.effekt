@@ -48,6 +48,8 @@ def compareResultToExpected (part: Int, expected: String) { program: => Unit / a
 
 // ========== DIJKSTRA ==========
 
+val INFINITY = 100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0
+
 record BinaryHeapEntry[A](
     priority: Double,
     value: A
@@ -161,35 +163,38 @@ def extractMin[A](bh: BinaryHeap[A]): Option[BinaryHeapEntry[A]] = bh.size.get()
     }
 }
 
-record DijkstraEdge[TId](
+record GraphEdge[TId](
     toNodeId: TId,
     weight: Double
 )
 
-record DijkstraNode[TId, TData](
+record GraphNode[TId, TData](
     id: TId,
-    edges: List[DijkstraEdge[TId]],
+    edges: List[GraphEdge[TId]],
     dist: Double,
     predecessors: List[TId],
     data: TData
 )
 
-def newDijkstraNode[TId, TData](id: TId, weight: Double, data: TData) =
-    DijkstraNode(id, Nil(), weight, Nil(), data)
+def newGraphNode[TId, TData](id: TId, data: TData) =
+    GraphNode(id, Nil(), INFINITY, Nil(), data)
 
-def setDist[TId, TData](node: DijkstraNode[TId, TData], dist: Double) =
-        DijkstraNode(node.id, node.edges, dist, node.predecessors, node.data)
+def newGraphNode[TId, TData](id: TId, edges: List[GraphEdge[TId]], data: TData) =
+    GraphNode(id, edges, INFINITY, Nil(), data)
 
-def addEdge[TId, TData](node: DijkstraNode[TId, TData], toNodeId: TId, weight: Double) =
-    DijkstraNode(node.id, Cons(DijkstraEdge(toNodeId, weight), node.edges), node.dist, node.predecessors, node.data)
+def setDist[TId, TData](node: GraphNode[TId, TData], dist: Double) =
+        GraphNode(node.id, node.edges, dist, node.predecessors, node.data)
 
-def addPredecessor[TId, TData](node: DijkstraNode[TId, TData], predecessorId: TId) =
-    DijkstraNode(node.id, node.edges, node.dist, Cons(predecessorId, node.predecessors), node.data)
+def addEdge[TId, TData](node: GraphNode[TId, TData], toNodeId: TId, weight: Double) =
+    GraphNode(node.id, Cons(GraphEdge(toNodeId, weight), node.edges), node.dist, node.predecessors, node.data)
 
-def replacePredecessors[TId, TData](node: DijkstraNode[TId, TData], predecessorId: TId) =
-    DijkstraNode(node.id, node.edges, node.dist, Cons(predecessorId, Nil()), node.data)
+def addPredecessor[TId, TData](node: GraphNode[TId, TData], predecessorId: TId) =
+    GraphNode(node.id, node.edges, node.dist, Cons(predecessorId, node.predecessors), node.data)
 
-def dijkstra[TId, TData](nodes: Map[TId, DijkstraNode[TId, TData]], startId: TId, endIds: Option[List[TId]], compare: (TId, TId) => Ordering at {}): (Map[TId, DijkstraNode[TId, TData]], Option[List[TId]]) = {
+def replacePredecessors[TId, TData](node: GraphNode[TId, TData], predecessorId: TId) =
+    GraphNode(node.id, node.edges, node.dist, Cons(predecessorId, Nil()), node.data)
+
+def dijkstra[TId, TData](nodes: Map[TId, GraphNode[TId, TData]], startId: TId, endIds: Option[List[TId]], compare: (TId, TId) => Ordering at {}): (Map[TId, GraphNode[TId, TData]], Option[List[TId]]) = {
     def eq(x: TId, y: TId): Bool = if (compare(x, y) is Equal()) true else false
     var nodes = nodes
 
@@ -234,5 +239,56 @@ def dijkstra[TId, TData](nodes: Map[TId, DijkstraNode[TId, TData]], startId: TId
         (nodes, Some(path))
     } else {
         (nodes, None())
+    }
+}
+
+// ========== FLOYD-WARSHALL ==========
+//      (all-pairs shortest paths)
+
+/// Floyd-Warshall (all pairs shortest paths).
+/// Node IDs must be 0 through `nodes.size() - 1` and correspond to list indices.
+def floydWarshall[TData](nodes: List[GraphNode[Int, TData]]) = {
+    val nodeCount = nodes.size()
+    val dist: Array[Array[Double]] = build(nodeCount) { _ => build(nodeCount) { _ => INFINITY } }
+    val prev: Array[Array[Int]] = build(nodeCount) { _ => build(nodeCount) { _ => -1 } }
+
+    nodes.foreach { node =>
+        node.edges.foreach { edge =>
+            val u = node.id
+            val v = edge.toNodeId
+            dist.get(u).set(v, edge.weight)
+            prev.get(u).set(v, u)
+        }
+    }
+    nodes.foreach { node =>
+        val v = node.id
+        dist.get(v).set(v, 0.0)
+        prev.get(v).set(v, v)
+    }
+
+    each(0, nodeCount) { k =>
+        each(0, nodeCount) { i =>
+            each(0, nodeCount) { j =>
+                if (dist.get(i).get(j) > dist.get(i).get(k) + dist.get(k).get(j)) {
+                    dist.get(i).set(j, dist.get(i).get(k) + dist.get(k).get(j))
+                    prev.get(i).set(j, prev.get(k).get(j))
+                }
+            }
+        }
+    }
+    (dist, prev)
+}
+
+def floydWarshallPath(from: Int, to: Int, prev: Array[Array[Int]]) = prev.get(from).get(to) match {
+    case -1 => None()
+    case _ => {
+        var path = [to]
+        var u = from
+        var v = to
+        while (u != v) {
+            v = prev.get(u).get(v)
+            path = Cons(v, path)
+        }
+        Some(path)
     }
 }
