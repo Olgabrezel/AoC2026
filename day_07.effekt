@@ -1,0 +1,319 @@
+import aoc
+import nonstdlib
+
+import exception
+import map
+import dequeue
+import set
+
+val DAY = 7
+
+type Instruction {
+    At(object: String, x: Int, y: Int)
+    From(object: String, reference: String, dx: Int, dy: Int)
+    Between(object: String, ref1: String, ref2: String)
+}
+
+def parseInput(input: String): List[Instruction] = {
+    with on[WrongFormat].panic
+    with on[OutOfBounds].panic
+
+    val lines = input.split("\n")
+    lines.map { line =>
+        val words = line.split(" ")
+        val obj = words.get(0)
+        words.get(2) match {
+            case "at" => {
+                val coords = words.get(3).split(",").map { x => toIntWithException(x) }
+                At(obj, coords.get(0), coords.get(1))
+            }
+            case "between" => {
+                val ref1 = words.get(3)
+                val ref2 = words.get(5)
+                Between(obj, ref1, ref2)
+            }
+            case _ => {
+                val ref = words.get(4)
+                val deltas = words.get(2).replace("+", "").split(",").map { x => toIntWithException(x) }
+                From(obj, ref, deltas.get(0), deltas.get(1))
+            }
+        }
+    }
+}
+
+def part1(): Unit / { aocInput, aocResult } = {
+    val instructions = parseInput(do aocInput())
+
+    var coords: Map[String, (Int, Int)] = empty(box compareStringBytes)
+    loop {
+        instructions.foreach {
+            case At(object, x, y) => {
+                coords = coords.put(object, (x, y))
+            }
+            case From(object, reference, dx, dy) => {
+                if (coords.get(reference) is Some((rx, ry))) {
+                    coords = coords.put(object, (rx + dx, ry + dy))
+                }
+            }
+            case Between(object, ref1, ref2) => {
+                if (coords.get(ref1) is Some((r1x, r1y))) {
+                    if (coords.get(ref2) is Some((r2x, r2y))) {
+                        coords = coords.put(object, ((r1x + r2x) / 2, (r1y + r2y) / 2))
+                    }
+                }
+            }
+        }
+
+        if (coords.get("SHOVEL") is Some((sx, sy))) {
+            do aocResult(s"${sx.show},${sy.show}")
+        }
+    }
+}
+
+type InstructionV2 {
+    V2At(object: String, x: Int, y: Int)
+    V2From(object: String, reference: String, dx: Int, dy: Int)
+    V2Between(object: String, ref1: String, ref2: String)
+    V2Behind(object: String, ref: String, oppositeSide: String) // object is on the opposite side, same distance of ref compared to oppositeSide
+}
+
+def addMissingInstructions(instructions: List[Instruction]) = {
+    instructions.flatMap {
+        case At(object, x, y) => [V2At(object, x, y)]
+        case From(object, reference, dx, dy) => [V2From(object, reference, dx, dy), V2From(reference, object, -1 * dx, -1 * dy)]
+        case Between(object, ref1, ref2) => [V2Between(object, ref1, ref2), V2Behind(ref1, object, ref2), V2Behind(ref2, object, ref1)]
+    }
+}
+
+effect chooseCoordinate(): (Int, Int)
+
+def allChoices { program: => Unit / chooseCoordinate }: Unit = {
+    try { program() } with chooseCoordinate {
+        each(10000, 20000) { y =>
+            each(10000, 20000) { x =>
+                resume((x, y))
+            }
+        }
+    }
+}
+
+def part2() = {
+    val instructions = parseInput(do aocInput())
+    val allInstructions = addMissingInstructions(instructions)
+
+    var insMap: Map[String, List[InstructionV2]] = empty(box compareStringBytes)
+    allInstructions.foreach { ins =>
+        ins match {
+            case V2At(obj, _, _) => insMap = insMap.put(obj, Cons(ins, insMap.getOrElse(obj) { => [] }))
+            case V2From(obj, _, _, _) => insMap = insMap.put(obj, Cons(ins, insMap.getOrElse(obj) { => [] }))
+            case V2Between(obj, _, _) => insMap = insMap.put(obj, Cons(ins, insMap.getOrElse(obj) { => [] }))
+            case V2Behind(obj, _, _) => insMap = insMap.put(obj, Cons(ins, insMap.getOrElse(obj) { => [] }))
+        }
+    }
+
+    allChoices {
+        val (xx, xy) = do chooseCoordinate()
+        var currentInstructions = Cons(V2At("X", xx, xy), allInstructions)
+        println(s"X: (${xx.show}, ${xy.show})")
+
+        var nothingFound = false
+        var inconsistent = false
+        var coords: Map[String, (Int, Int)] = empty(box compareStringBytes)
+        loop { {l} =>
+            println(s"x=${xx.show}, y=${xy.show}: ${coords.size().show} / ${currentInstructions.size().show}")
+            if (nothingFound) {
+                val unknownObject = try { insMap.eachKey(); l.break(); "" } with emit[String] { s =>
+                    if (coords.get(s) is None()) s else resume(())
+                }
+                val (newX, newY) = do chooseCoordinate()
+                println(s"Assigning (${newX.show}, ${newY.show}) to ${unknownObject}")
+                currentInstructions = Cons(V2At(unknownObject, newX, newY), currentInstructions)
+            }
+            nothingFound = true
+
+            currentInstructions.foreach {
+                case V2At(object, ox, oy) => {
+                    if (coords.get(object) is Some((cx, cy))) {
+                        if (ox != cx || oy != cy) {
+                            inconsistent = true
+                            l.break()
+                        }
+                    } else {
+                        coords = coords.put(object, (ox, oy))
+                        nothingFound = false
+                    }
+                }
+                case V2Between(object, ref1, ref2) => {
+                    if (coords.get(ref1) is Some((r1x, r1y))) {
+                        if (coords.get(ref2) is Some((r2x, r2y))) {
+                            val newX = (r1x + r2x) / 2
+                            val newY = (r1y + r2y) / 2
+                            if (coords.get(object) is Some((cx, cy))) {
+                                if (cx != newX || cy != newY) {
+                                    inconsistent = true
+                                    l.break()
+                                }
+                            } else {
+                                coords = coords.put(object, (newX, newY))
+                                nothingFound = false
+                            }
+                        }
+                    }
+                }
+                case V2Behind(object, ref, oppositeSide) => {
+                    if (coords.get(ref) is Some((rx, ry))) {
+                        if (coords.get(oppositeSide) is Some((ox, oy))) {
+                            val newX = 2 * rx - ox
+                            val newY = 2 * ry - oy
+                            if (coords.get(object) is Some((cx, cy))) {
+                                if (cx != newX || cy != newY) {
+                                    inconsistent = true
+                                    l.break()
+                                }
+                            } else {
+                                coords = coords.put(object, (newX, newY))
+                                nothingFound = false
+                            }
+                        }
+                    }
+                }
+                case V2From(object, ref, dx, dy) => {
+                    if (coords.get(ref) is Some((rx, ry))) {
+                        val newX = rx + dx
+                        val newY = ry + dy
+                        if (coords.get(object) is Some((cx, cy))) {
+                            if (cx != newX || cy != newY) {
+                                inconsistent = true
+                                l.break()
+                            }
+                        } else {
+                            coords = coords.put(object, (rx + dx, ry + dy))
+                            nothingFound = false
+                        }
+                    }
+                }
+            }
+        }
+
+        if (not(inconsistent)) {
+            do aocResult(s"${xx.show},${xy.show}")
+        }
+    }
+}
+
+
+// def part2V1() = {
+//     val instructions = parseInput(do aocInput())
+//     val allInstructions = addMissingInstructions(instructions)
+
+//     var insMap: Map[String, List[InstructionV2]] = empty(box compareStringBytes)
+//     allInstructions.foreach { ins =>
+//         ins match {
+//             case V2At(obj, _, _) => insMap = insMap.put(obj, Cons(ins, insMap.getOrElse(obj) { => [] }))
+//             case V2From(obj, _, _, _) => insMap = insMap.put(obj, Cons(ins, insMap.getOrElse(obj) { => [] }))
+//             case V2Between(obj, _, _) => insMap = insMap.put(obj, Cons(ins, insMap.getOrElse(obj) { => [] }))
+//             case V2Behind(obj, _, _) => insMap = insMap.put(obj, Cons(ins, insMap.getOrElse(obj) { => [] }))
+//         }
+//     }
+
+//     var coords: Map[String, (Int, Int)] = empty(box compareStringBytes)
+//     allInstructions.foreach { _ => // after at most n iterations through the entire list, the coords must have converged
+//         println(s"${coords.size().show} / ${allInstructions.size().show}")
+
+//         allInstructions.foreach {
+//             case V2At(object, x, y) => {
+//                 coords = coords.put(object, (x, y))
+//             }
+//             case V2Between(object, ref1, ref2) => {
+//                 if (coords.get(ref1) is Some((r1x, r1y))) {
+//                     if (coords.get(ref2) is Some((r2x, r2y))) {
+//                         coords = coords.put(object, ((r1x + r2x) / 2, (r1y + r2y) / 2))
+//                     }
+//                 }
+//             }
+//             case V2Behind(object, ref, oppositeSide) => {
+//                 if (coords.get(ref) is Some((rx, ry))) {
+//                     if (coords.get(oppositeSide) is Some((ox, oy))) {
+//                         coords = coords.put(object, (2 * rx - ox, 2 * ry - oy))
+//                     }
+//                 }
+//             }
+//             case V2From(object, ref, dx, dy) => {
+//                 if (coords.get(ref) is Some((rx, ry))) {
+//                     coords = coords.put(object, (rx + dx, ry + dy))
+//                 }
+//             }
+//         }
+
+//         if (coords.get("X") is Some((sx, sy))) {
+//             do aocResult(s"${sx.show},${sy.show}")
+//         }
+//     }
+
+
+
+//     println("coords converged with " ++ coords.size.show ++ " elements")
+
+//     var needs = emptyQueue[String]()
+//     var haveSeen: Set[String] = empty(box compareStringBytes)
+//     needs = needs.pushBack("X")
+//     while (needs.popFront is Some((fst, restNeeds))) {
+//         needs = restNeeds
+//         if (not(haveSeen.contains(fst))) {
+//             haveSeen = haveSeen.insert(fst)
+//             if (coords.get(fst) is Some((x, y))) {
+//                 println(s"Found ${fst} at coords ${x.show},${y.show}")
+//             } else {
+//                 insMap.get(fst).unwrap().foreach {
+//                     case V2At(_, _, _) => println("[At] ???? Impossible")
+//                     case V2From(_, ref, _, _) => {
+//                         println(s"[From] ${fst} needs ${ref}")
+//                         needs = needs.pushBack(ref)
+//                     }
+//                     case V2Between(_, ref1, ref2) => {
+//                         println(s"[Between] ${fst} needs ${ref1} and ${ref2}")
+//                         needs = needs.pushBack(ref1)
+//                         needs = needs.pushBack(ref2)
+//                     }
+//                     case V2Behind(_, ref, oppositeSide) => {
+//                         println(s"[Behind] ${fst} needs ${ref} and ${oppositeSide}")
+//                         needs = needs.pushBack(ref)
+//                         needs = needs.pushBack(oppositeSide)
+//                     }
+//                 }
+//             }
+//         }
+//         println("Queue length: " ++ needs.size.show)
+//     }
+// }
+
+def testExample() = {
+    val exampleInput = """A is at 10606,13707
+B is +17,-161 from A
+C is -91,+60 from D
+E is at 10379,13888
+G is +0,-0 from H
+SHOVEL is between F and C
+F is at 9960,13817
+D is between E and B"""
+
+    val expectedOutput1 = "10185,13797"
+    val expectedOutput2 = "Doesn't exist"
+
+    constantInput(exampleInput) {
+        compareResultToExpected(1, expectedOutput1) { part1() }
+        // compareResultToExpected(2, expectedOutput2) { part2() } // no example for part 2.
+    }
+}
+
+def runOnRealInput() = {
+    fileInput(DAY) {
+        resultToStdout(1) { part1() }
+        resultToStdout(2) { part2() } // current brute-force approach takes forever, will need to come back to this task.
+    }
+}
+
+def main() = {
+    testExample()
+    runOnRealInput()
+}
