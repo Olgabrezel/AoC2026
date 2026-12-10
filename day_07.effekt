@@ -1,9 +1,12 @@
 import aoc
 import nonstdlib
 
-import exception
-import map
 import dequeue
+import exception
+import io/error
+import io/filesystem
+import map
+import process
 import set
 
 val DAY = 7
@@ -70,6 +73,78 @@ def part1(): Unit / { aocInput, aocResult } = {
     }
 }
 
+
+def getLocationNames(instructions: List[Instruction]) = {
+    instructions.flatMap {
+        case At(object, _, _) => [object]
+        case From(object, reference, _, _) => [object, reference]
+        case Between(object, ref1, ref2) => [object, ref1, ref2]
+    }.distinct() { (x, y) => x == y }
+}
+
+def part2(): Unit / { aocInput, aocResult } = {
+    val instructions = parseInput(do aocInput())
+    val locationNames = getLocationNames(instructions)
+
+    var z3Instructions = []
+    locationNames.foreach { loc =>
+        z3Instructions = Cons(s"(declare-fun ${loc}x () Real)", z3Instructions)
+        z3Instructions = Cons(s"(declare-fun ${loc}y () Real)", z3Instructions)
+    }
+
+    instructions.foreach {
+        case At(object, x, y) => {
+            z3Instructions = Cons(s"(assert (= ${object}x ${x.show}))", z3Instructions)
+            z3Instructions = Cons(s"(assert (= ${object}y ${y.show}))", z3Instructions)
+        }
+        case From(object, reference, dx, dy) => {
+            z3Instructions = Cons(s"(assert (= (+ ${reference}x ${dx.show}) ${object}x))", z3Instructions)
+            z3Instructions = Cons(s"(assert (= (+ ${reference}y ${dy.show}) ${object}y))", z3Instructions)
+        }
+        case Between(object, ref1, ref2) => {
+            z3Instructions = Cons(s"(assert (= (+ ${ref1}x ${ref2}x) (* 2 ${object}x)))", z3Instructions)
+            z3Instructions = Cons(s"(assert (= (+ ${ref1}y ${ref2}y) (* 2 ${object}y)))", z3Instructions)
+        }
+    }
+
+    z3Instructions = Cons("(check-sat)", z3Instructions)
+    z3Instructions = Cons("(get-value (Xx Xy))", z3Instructions)
+    z3Instructions = z3Instructions.reverse
+
+    val z3FileName = "day_07_part2.smt2"
+    val output = ref("")
+
+    on[IOError].panic {
+        writeFile(z3FileName, z3Instructions.join("\n"))
+
+        val callback = box { (processOutput: String) =>
+            output.set(output.get() ++ processOutput)
+        }
+
+        val args: Array[String] = fromList([z3FileName])
+
+        spawn("z3", args, SpawnOptions::default().onStdout(callback)) match {
+            case Signaled(signal) => { panic(s"z3 process was killed with signal ${signal.show}"); () }
+            case Exited(code) => if (code != 0) { panic(s"z3 process exited with code ${code.show}"); () }
+        }
+    }
+
+    var xx = 0
+    var xy = 0
+    // Only works if the CLI output of z3 remains stable.
+    // Also only works if the resulting coordinates are exactly 5 digits and both positive.
+    // I could generalize this more, but what for.
+    output.get().split("\n").foreach { line =>
+        on[WrongFormat].panic {
+            if (line.substring(2, 4) == "Xx") xx = line.substring(5, 10).toIntWithException()
+            if (line.substring(2, 4) == "Xy") xy = line.substring(5, 10).toIntWithException()
+        }
+    }
+    do aocResult(s"${xx.show},${xy.show}")
+}
+
+
+/*
 type InstructionV2 {
     V2At(object: String, x: Int, y: Int)
     V2From(object: String, reference: String, dx: Int, dy: Int)
@@ -84,7 +159,103 @@ def addMissingInstructions(instructions: List[Instruction]) = {
         case Between(object, ref1, ref2) => [V2Between(object, ref1, ref2), V2Behind(ref1, object, ref2), V2Behind(ref2, object, ref1)]
     }
 }
+*/
 
+// FIRST ATTEMPT AT PART 2: Insert "missing" relationships (reverse from and between), and solve.
+// Still not enough to find a conclusive answer. :(
+
+/*
+def part2V1() = {
+    val instructions = parseInput(do aocInput())
+    val allInstructions = addMissingInstructions(instructions)
+
+    var insMap: Map[String, List[InstructionV2]] = empty(box compareStringBytes)
+    allInstructions.foreach { ins =>
+        ins match {
+            case V2At(obj, _, _) => insMap = insMap.put(obj, Cons(ins, insMap.getOrElse(obj) { => [] }))
+            case V2From(obj, _, _, _) => insMap = insMap.put(obj, Cons(ins, insMap.getOrElse(obj) { => [] }))
+            case V2Between(obj, _, _) => insMap = insMap.put(obj, Cons(ins, insMap.getOrElse(obj) { => [] }))
+            case V2Behind(obj, _, _) => insMap = insMap.put(obj, Cons(ins, insMap.getOrElse(obj) { => [] }))
+        }
+    }
+
+    var coords: Map[String, (Int, Int)] = empty(box compareStringBytes)
+    allInstructions.foreach { _ => // after at most n iterations through the entire list, the coords must have converged
+        println(s"${coords.size().show} / ${allInstructions.size().show}")
+
+        allInstructions.foreach {
+            case V2At(object, x, y) => {
+                coords = coords.put(object, (x, y))
+            }
+            case V2Between(object, ref1, ref2) => {
+                if (coords.get(ref1) is Some((r1x, r1y))) {
+                    if (coords.get(ref2) is Some((r2x, r2y))) {
+                        coords = coords.put(object, ((r1x + r2x) / 2, (r1y + r2y) / 2))
+                    }
+                }
+            }
+            case V2Behind(object, ref, oppositeSide) => {
+                if (coords.get(ref) is Some((rx, ry))) {
+                    if (coords.get(oppositeSide) is Some((ox, oy))) {
+                        coords = coords.put(object, (2 * rx - ox, 2 * ry - oy))
+                    }
+                }
+            }
+            case V2From(object, ref, dx, dy) => {
+                if (coords.get(ref) is Some((rx, ry))) {
+                    coords = coords.put(object, (rx + dx, ry + dy))
+                }
+            }
+        }
+
+        if (coords.get("X") is Some((sx, sy))) {
+            do aocResult(s"${sx.show},${sy.show}")
+        }
+    }
+
+
+
+    println("coords converged with " ++ coords.size.show ++ " elements")
+
+    var needs = emptyQueue[String]()
+    var haveSeen: Set[String] = empty(box compareStringBytes)
+    needs = needs.pushBack("X")
+    while (needs.popFront is Some((fst, restNeeds))) {
+        needs = restNeeds
+        if (not(haveSeen.contains(fst))) {
+            haveSeen = haveSeen.insert(fst)
+            if (coords.get(fst) is Some((x, y))) {
+                println(s"Found ${fst} at coords ${x.show},${y.show}")
+            } else {
+                insMap.get(fst).unwrap().foreach {
+                    case V2At(_, _, _) => println("[At] ???? Impossible")
+                    case V2From(_, ref, _, _) => {
+                        println(s"[From] ${fst} needs ${ref}")
+                        needs = needs.pushBack(ref)
+                    }
+                    case V2Between(_, ref1, ref2) => {
+                        println(s"[Between] ${fst} needs ${ref1} and ${ref2}")
+                        needs = needs.pushBack(ref1)
+                        needs = needs.pushBack(ref2)
+                    }
+                    case V2Behind(_, ref, oppositeSide) => {
+                        println(s"[Behind] ${fst} needs ${ref} and ${oppositeSide}")
+                        needs = needs.pushBack(ref)
+                        needs = needs.pushBack(oppositeSide)
+                    }
+                }
+            }
+        }
+        println("Queue length: " ++ needs.size.show)
+    }
+}
+*/
+
+
+// SECOND ATTEMPT AT PART 2: Smart brute-force of possible locations until one is found
+// that keeps all conditions satisfied. Runtime wayyyyy too high. :(
+
+/*
 effect chooseCoordinate(): (Int, Int)
 
 def allChoices { program: => Unit / chooseCoordinate }: Unit = {
@@ -97,7 +268,7 @@ def allChoices { program: => Unit / chooseCoordinate }: Unit = {
     }
 }
 
-def part2() = {
+def part2V2() = {
     val instructions = parseInput(do aocInput())
     val allInstructions = addMissingInstructions(instructions)
 
@@ -200,92 +371,8 @@ def part2() = {
         }
     }
 }
+*/
 
-
-// def part2V1() = {
-//     val instructions = parseInput(do aocInput())
-//     val allInstructions = addMissingInstructions(instructions)
-
-//     var insMap: Map[String, List[InstructionV2]] = empty(box compareStringBytes)
-//     allInstructions.foreach { ins =>
-//         ins match {
-//             case V2At(obj, _, _) => insMap = insMap.put(obj, Cons(ins, insMap.getOrElse(obj) { => [] }))
-//             case V2From(obj, _, _, _) => insMap = insMap.put(obj, Cons(ins, insMap.getOrElse(obj) { => [] }))
-//             case V2Between(obj, _, _) => insMap = insMap.put(obj, Cons(ins, insMap.getOrElse(obj) { => [] }))
-//             case V2Behind(obj, _, _) => insMap = insMap.put(obj, Cons(ins, insMap.getOrElse(obj) { => [] }))
-//         }
-//     }
-
-//     var coords: Map[String, (Int, Int)] = empty(box compareStringBytes)
-//     allInstructions.foreach { _ => // after at most n iterations through the entire list, the coords must have converged
-//         println(s"${coords.size().show} / ${allInstructions.size().show}")
-
-//         allInstructions.foreach {
-//             case V2At(object, x, y) => {
-//                 coords = coords.put(object, (x, y))
-//             }
-//             case V2Between(object, ref1, ref2) => {
-//                 if (coords.get(ref1) is Some((r1x, r1y))) {
-//                     if (coords.get(ref2) is Some((r2x, r2y))) {
-//                         coords = coords.put(object, ((r1x + r2x) / 2, (r1y + r2y) / 2))
-//                     }
-//                 }
-//             }
-//             case V2Behind(object, ref, oppositeSide) => {
-//                 if (coords.get(ref) is Some((rx, ry))) {
-//                     if (coords.get(oppositeSide) is Some((ox, oy))) {
-//                         coords = coords.put(object, (2 * rx - ox, 2 * ry - oy))
-//                     }
-//                 }
-//             }
-//             case V2From(object, ref, dx, dy) => {
-//                 if (coords.get(ref) is Some((rx, ry))) {
-//                     coords = coords.put(object, (rx + dx, ry + dy))
-//                 }
-//             }
-//         }
-
-//         if (coords.get("X") is Some((sx, sy))) {
-//             do aocResult(s"${sx.show},${sy.show}")
-//         }
-//     }
-
-
-
-//     println("coords converged with " ++ coords.size.show ++ " elements")
-
-//     var needs = emptyQueue[String]()
-//     var haveSeen: Set[String] = empty(box compareStringBytes)
-//     needs = needs.pushBack("X")
-//     while (needs.popFront is Some((fst, restNeeds))) {
-//         needs = restNeeds
-//         if (not(haveSeen.contains(fst))) {
-//             haveSeen = haveSeen.insert(fst)
-//             if (coords.get(fst) is Some((x, y))) {
-//                 println(s"Found ${fst} at coords ${x.show},${y.show}")
-//             } else {
-//                 insMap.get(fst).unwrap().foreach {
-//                     case V2At(_, _, _) => println("[At] ???? Impossible")
-//                     case V2From(_, ref, _, _) => {
-//                         println(s"[From] ${fst} needs ${ref}")
-//                         needs = needs.pushBack(ref)
-//                     }
-//                     case V2Between(_, ref1, ref2) => {
-//                         println(s"[Between] ${fst} needs ${ref1} and ${ref2}")
-//                         needs = needs.pushBack(ref1)
-//                         needs = needs.pushBack(ref2)
-//                     }
-//                     case V2Behind(_, ref, oppositeSide) => {
-//                         println(s"[Behind] ${fst} needs ${ref} and ${oppositeSide}")
-//                         needs = needs.pushBack(ref)
-//                         needs = needs.pushBack(oppositeSide)
-//                     }
-//                 }
-//             }
-//         }
-//         println("Queue length: " ++ needs.size.show)
-//     }
-// }
 
 def testExample() = {
     val exampleInput = """A is at 10606,13707
