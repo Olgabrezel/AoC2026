@@ -1,0 +1,84 @@
+import aoc
+import nonstdlib
+
+import exception
+import map
+import set
+
+val DAY = 8
+
+def parseInput(input: String) = {
+    with on[WrongFormat].panic
+    with on[OutOfBounds].panic
+    val lines = input.split("\n")
+    val seed = lines.get(0).substring(6)
+    val start = lines.get(1).split(" ").get(2).toIntWithException()
+    val length = lines.get(2).split(" ").get(2).toIntWithException()
+    (seed, start, length)
+}
+
+def part1(): Unit / { aocInput, aocResult } = {
+    val (seed, start, length) = parseInput(do aocInput())
+
+    var passwordString = seed
+    var step = 0
+    while (passwordString.length < start + length) {
+        passwordString = passwordString ++ passwordString.substring(step, 2 * step + 1).reverse()
+        step += 1
+    }
+
+    do aocResult(passwordString.substring(start - 1, start + length - 1))
+}
+
+def part2(): Unit / { aocInput, aocResult } = {
+    val (seed, start, length) = parseInput(do aocInput())
+    val start = start + 100000000000000
+    val seedLength = seed.length
+
+    // I had this function a bit wrong and got desperate, thanks to Florian who I shamelessly copied the working algorithm off of.
+    // Warning: one-based indices! >:)
+    def f(i: Int): Char = {
+        if (i <= seedLength) {
+            on[OutOfBounds].panic { seed.charAt(i - 1) }
+        } else {
+            val idx = i - seedLength
+            // Fancy inverse triangle number formula that Florian definitely didn't look up and send me a screenshot of
+            val n = ceil((sqrt((8 * idx + 1).toDouble) - 1.0) / 2.0)
+            val lastIndexInExpansion = (n * (n + 1)) / 2
+            val wantedIndex = lastIndexInExpansion - idx + n
+            f(wantedIndex)
+        }
+    }
+
+    var res = ""
+    each(start, start + length) { i =>
+        res = res ++ f(i).show
+    }
+    do aocResult(res)
+}
+
+def testExample() = {
+    val exampleInput = """Seed: abcde
+Password start: 60
+Password length: 8"""
+
+    val expectedOutput1 = "dceacbed"
+    val expectedOutput2 = "edebcaac"
+
+    constantInput(exampleInput) {
+        compareResultToExpected(1, expectedOutput1) { part1() }
+        compareResultToExpected(2, expectedOutput2) { part2() }
+    }
+}
+
+def runOnRealInput() = {
+    fileInput(DAY) {
+        resultToStdout(1) { part1() }
+        resultToStdout(2) { part2() }
+    }
+}
+
+def main() = {
+    testExample()
+    runOnRealInput()
+}
