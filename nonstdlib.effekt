@@ -120,6 +120,15 @@ def equals[A](left: List[A], right: List[A]) { eq: (A, A) => Bool }: Bool = {
     go(left.zipLongest(right))
 }
 
+/// Removes the first occurrence of `element` from the list `l`.
+/// If `l` does not contain `element`, it is returned unchanged.
+///
+/// O(N)
+def remove[A](l: List[A], element: A) { eq: (A, A) => Bool }: List[A] = l match {
+    case Cons(x, xs) => if (eq(x, element)) xs else Cons(x, remove(xs, element) { eq })
+    case Nil() => Nil()
+}
+
 // An equality `assert` for lists based on this should also be provided, but since I'm testing everything in this file,
 // that'd mean that I'd have to write assertions that my assertions work correctly... Which I think puts me too
 // far off the track of what I'm supposed to be doing, writing Mefisto ;)
@@ -151,6 +160,11 @@ def equals(left: List[Int], right: List[Int]) = equals(left, right) { (x, y) => 
 /// O(N)
 def contains(l: List[Int], element: Int): Bool = contains(l, element) { (x, y) => x == y }
 
+/// Check if the list contains the given `element`.
+///
+/// O(N)
+def contains(l: List[Char], element: Char): Bool = contains(l, element) { (x, y) => x == y }
+
 /// Count how many times the given element is contained in the list.
 ///
 /// O(N)
@@ -160,7 +174,17 @@ def count(l: List[Int], element: Int): Int = count(l) { x => x == element }
 def toIntWithException(s: String) =
     failureToException(WrongFormat(), "Could not convert string to int: \"" ++ s ++ "\"") { s.toInt }
 
+/// Removes the first occurrence of `element` from the list `l`.
+/// If `l` does not contain `element`, it is returned unchanged.
+///
+/// O(N)
+def remove(l: List[Int], element: Int): List[Int] = remove(l, element) { (x, y) => x == y }
 
+/// Removes the first occurrence of `element` from the list `l`.
+/// If `l` does not contain `element`, it is returned unchanged.
+///
+/// O(N)
+def remove(l: List[Char], element: Char): List[Char] = remove(l, element) { (x, y) => x == y }
 
 // More helpers I added during Advent of Code 2026
 
@@ -196,3 +220,6 @@ def replace(s: String, from: String, to: String): String = {
   if (fromLength == 0) s
   else go(0)
 }
+
+def reverse(s: String) =
+    s.split("").reverse.join("")

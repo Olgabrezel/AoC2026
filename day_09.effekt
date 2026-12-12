@@ -1,0 +1,151 @@
+import aoc
+import nonstdlib
+
+import array
+import exception
+import map
+import set
+
+val DAY = 9
+
+def parseGrid(input: String) =
+    array::fromList(input.split("\n").map { x => array::fromList(x.splitChars()) })
+
+def addDeductibleTiles(grid: Array[Array[Char]]) = {
+    with on[OutOfBounds].panic
+
+    val height = grid.size()
+    val width = grid.get(0).size()
+    var toCheck: List[(Int, Int)] = build(height) { y => y }.flatMap { y => build(width) { x => (x, y) }}
+
+    while (toCheck is Cons((x, y), tail)) {
+        toCheck = tail
+
+        if (x >= 0 && x < width && y >= 0 && y < height && grid.get(y).get(x) == '.') {
+            var canConnectTo: List[Char] = ['L', 'R', 'U', 'D']
+            if (x == 0 || ['#', '|', 'J', '7'].contains(grid.get(y).get(x - 1)))
+                canConnectTo = canConnectTo.remove('L')
+            if (x == width - 1 || ['#', '|', 'L', 'F'].contains(grid.get(y).get(x + 1)))
+                canConnectTo = canConnectTo.remove('R')
+            if (y == 0 || ['#', '-', 'J', 'L'].contains(grid.get(y - 1).get(x)))
+                canConnectTo = canConnectTo.remove('U')
+            if (y == height - 1 || ['#', '-', '7', 'F'].contains(grid.get(y + 1).get(x)))
+                canConnectTo = canConnectTo.remove('D')
+
+            var mustConnectTo: List[Char] = []
+            if (x > 0 && ['-', 'L', 'F'].contains(grid.get(y).get(x - 1)))
+                mustConnectTo = Cons('L', mustConnectTo)
+            if (x < width - 1 && ['-', 'J', '7'].contains(grid.get(y).get(x + 1)))
+                mustConnectTo = Cons('R', mustConnectTo)
+            if (y > 0 && ['|', 'F', '7'].contains(grid.get(y - 1).get(x)))
+                mustConnectTo = Cons('U', mustConnectTo)
+            if (y < height - 1 && ['|', 'J', 'L'].contains(grid.get(y + 1).get(x)))
+                mustConnectTo = Cons('D', mustConnectTo)
+
+            var connectionsOpt: Option[List[Char]] = if (canConnectTo.size() == 2) {
+                Some(canConnectTo)
+            } else if (mustConnectTo.size() == 2) {
+                Some(mustConnectTo)
+            } else {
+                None()
+            }
+
+            val cOpt = connectionsOpt.map { connections =>
+                if (connections.contains('L') && connections.contains('R')) {
+                    '-'
+                } else if (connections.contains('L') && connections.contains('U')) {
+                    'J'
+                } else if (connections.contains('L') && connections.contains('D')) {
+                    '7'
+                } else if (connections.contains('R') && connections.contains('U')) {
+                    'L'
+                } else if (connections.contains('R') && connections.contains('D')) {
+                    'F'
+                } else if (connections.contains('U') && connections.contains('D')) {
+                    '|'
+                } else {
+                    panic("Unexpected values in connections = " ++ connections.show)
+                }
+            }
+
+            if (cOpt is Some(c)) {
+                grid.get(y).set(x, c)
+                toCheck = Cons((x - 1, y), toCheck)
+                toCheck = Cons((x + 1, y), toCheck)
+                toCheck = Cons((x, y - 1), toCheck)
+                toCheck = Cons((x, y + 1), toCheck)
+            }
+        }
+    }
+}
+
+def printGrid(grid: Array[Array[Char]]) = {
+    grid.foreach { row =>
+        println(row.toList().map { c => c.show }.join(""))
+    }
+}
+
+def getPrintTime(grid: Array[Array[Char]]) = {
+    var printTime = 0
+    grid.foreachIndex { (y, row) =>
+        row.foreachIndex { (x, c) =>
+            val positionFactor = 1 + y + 1000 * x
+            val baseCost = c match {
+                case '|' => 2
+                case '-' => 3
+                case 'F' => 5
+                case '7' => 7
+                case 'L' => 11
+                case 'J' => 13
+                case '.' => 0
+                case '#' => 0
+                case _ => panic("Unknown tile in getPrintTime: " ++ c.show)
+            }
+            printTime += positionFactor * baseCost
+        }
+    }
+    printTime
+}
+
+def part1(): Unit / { aocInput, aocResult } = {
+    val grid = parseGrid(do aocInput())
+    addDeductibleTiles(grid)
+    do aocResult(getPrintTime(grid).show)
+}
+
+def part2(): Unit / { aocInput, aocResult } = {
+    val input = do aocInput()
+
+    <>
+
+    do aocResult("")
+}
+
+def testExample() = {
+    val exampleInput = """...#..
+......
+F...F.
+L..7..
+......
+...#.."""
+
+    val expectedOutput1 = "290521"
+    val expectedOutput2 = ""
+
+    constantInput(exampleInput) {
+        compareResultToExpected(1, expectedOutput1) { part1() }
+        compareResultToExpected(2, expectedOutput2) { part2() }
+    }
+}
+
+def runOnRealInput() = {
+    fileInput(DAY) {
+        resultToStdout(1) { part1() }
+        resultToStdout(2) { part2() }
+    }
+}
+
+def main() = {
+    testExample()
+    runOnRealInput()
+}
