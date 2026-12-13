@@ -11,6 +11,30 @@ val DAY = 9
 def parseGrid(input: String) =
     array::fromList(input.split("\n").map { x => array::fromList(x.splitChars()) })
 
+def getPossibleTiles(grid: Array[Array[Char]], height: Int, width: Int, x: Int, y: Int) = {
+    var choices = ['|', '-', 'F', '7', 'L', 'J']
+
+    if (x == 0 || ['#', '|', 'J', '7'].contains(grid.get(y).get(x - 1)))
+        choices = choices.filter { t => ['|', 'F', 'L'].contains(t) }
+    if (x == width - 1 || ['#', '|', 'L', 'F'].contains(grid.get(y).get(x + 1)))
+        choices = choices.filter { t => ['|', 'J', '7'].contains(t) }
+    if (y == 0 || ['#', '-', 'J', 'L'].contains(grid.get(y - 1).get(x)))
+        choices = choices.filter { t => ['-', 'F', '7'].contains(t) }
+    if (y == height - 1 || ['#', '-', '7', 'F'].contains(grid.get(y + 1).get(x)))
+        choices = choices.filter { t => ['-', 'J', 'L'].contains(t) }
+
+    if (x > 0 && ['-', 'L', 'F'].contains(grid.get(y).get(x - 1)))
+        choices = choices.filter { t => ['-', '7', 'J'].contains(t) }
+    if (x < width - 1 && ['-', 'J', '7'].contains(grid.get(y).get(x + 1)))
+        choices = choices.filter { t => ['-', 'F', 'L'].contains(t) }
+    if (y > 0 && ['|', 'F', '7'].contains(grid.get(y - 1).get(x)))
+        choices = choices.filter { t => ['|', 'L', 'J'].contains(t) }
+    if (y < height - 1 && ['|', 'J', 'L'].contains(grid.get(y + 1).get(x)))
+        choices = choices.filter { t => ['|', '7', 'F'].contains(t) }
+
+    choices
+}
+
 def addDeductibleTiles(grid: Array[Array[Char]]) = {
     with on[OutOfBounds].panic
 
@@ -22,53 +46,8 @@ def addDeductibleTiles(grid: Array[Array[Char]]) = {
         toCheck = tail
 
         if (x >= 0 && x < width && y >= 0 && y < height && grid.get(y).get(x) == '.') {
-            var canConnectTo: List[Char] = ['L', 'R', 'U', 'D']
-            if (x == 0 || ['#', '|', 'J', '7'].contains(grid.get(y).get(x - 1)))
-                canConnectTo = canConnectTo.remove('L')
-            if (x == width - 1 || ['#', '|', 'L', 'F'].contains(grid.get(y).get(x + 1)))
-                canConnectTo = canConnectTo.remove('R')
-            if (y == 0 || ['#', '-', 'J', 'L'].contains(grid.get(y - 1).get(x)))
-                canConnectTo = canConnectTo.remove('U')
-            if (y == height - 1 || ['#', '-', '7', 'F'].contains(grid.get(y + 1).get(x)))
-                canConnectTo = canConnectTo.remove('D')
-
-            var mustConnectTo: List[Char] = []
-            if (x > 0 && ['-', 'L', 'F'].contains(grid.get(y).get(x - 1)))
-                mustConnectTo = Cons('L', mustConnectTo)
-            if (x < width - 1 && ['-', 'J', '7'].contains(grid.get(y).get(x + 1)))
-                mustConnectTo = Cons('R', mustConnectTo)
-            if (y > 0 && ['|', 'F', '7'].contains(grid.get(y - 1).get(x)))
-                mustConnectTo = Cons('U', mustConnectTo)
-            if (y < height - 1 && ['|', 'J', 'L'].contains(grid.get(y + 1).get(x)))
-                mustConnectTo = Cons('D', mustConnectTo)
-
-            var connectionsOpt: Option[List[Char]] = if (canConnectTo.size() == 2) {
-                Some(canConnectTo)
-            } else if (mustConnectTo.size() == 2) {
-                Some(mustConnectTo)
-            } else {
-                None()
-            }
-
-            val cOpt = connectionsOpt.map { connections =>
-                if (connections.contains('L') && connections.contains('R')) {
-                    '-'
-                } else if (connections.contains('L') && connections.contains('U')) {
-                    'J'
-                } else if (connections.contains('L') && connections.contains('D')) {
-                    '7'
-                } else if (connections.contains('R') && connections.contains('U')) {
-                    'L'
-                } else if (connections.contains('R') && connections.contains('D')) {
-                    'F'
-                } else if (connections.contains('U') && connections.contains('D')) {
-                    '|'
-                } else {
-                    panic("Unexpected values in connections = " ++ connections.show)
-                }
-            }
-
-            if (cOpt is Some(c)) {
+            val possibleTiles = getPossibleTiles(grid, height, width, x, y)
+            if (possibleTiles is Cons(c, Nil())) { // Exactly one possible tile!
                 grid.get(y).set(x, c)
                 toCheck = Cons((x - 1, y), toCheck)
                 toCheck = Cons((x + 1, y), toCheck)
@@ -113,12 +92,166 @@ def part1(): Unit / { aocInput, aocResult } = {
     do aocResult(getPrintTime(grid).show)
 }
 
+/// Find the number of tiles that make up the loop starting at (x, y).
+/// If there is no closed loop starting at (x, y), this returns 0.
+def getLoopSize(grid: Array[Array[Char]], height: Int, width: Int, x: Int, y: Int) = {
+    var curX = x
+    var curY = y
+    var cameFrom = ' '
+    var loopSize = 0
+
+    loop { {l} =>
+        grid.get(curY).get(curX) match {
+            case '|' => {
+                if (cameFrom == 'U') {
+                    curY += 1
+                } else {
+                    cameFrom = 'D'
+                    curY -= 1
+                }
+            }
+            case '-' => {
+                if (cameFrom == 'L') {
+                    curX += 1
+                } else {
+                    curX -= 1
+                    cameFrom = 'R'
+                }
+            }
+            case 'F' => {
+                if (cameFrom == 'R') {
+                    cameFrom = 'U'
+                    curY += 1
+                } else {
+                    cameFrom = 'L'
+                    curX += 1
+                }
+            }
+            case '7' => {
+                if (cameFrom == 'L') {
+                    cameFrom = 'U'
+                    curY += 1
+                } else {
+                    cameFrom = 'R'
+                    curX -= 1
+                }
+            }
+            case 'L' => {
+                if (cameFrom == 'U') {
+                    cameFrom = 'L'
+                    curX += 1
+                } else {
+                    cameFrom = 'D'
+                    curY -= 1
+                }
+            }
+            case 'J' => {
+                if (cameFrom == 'U') {
+                    cameFrom = 'R'
+                    curX -= 1
+                } else {
+                    cameFrom = 'D'
+                    curY -= 1
+                }
+            }
+            case _ => {
+                loopSize = 0
+                l.break()
+            }
+        }
+        loopSize += 1
+
+        if (curX == x && curY == y)
+            l.break()
+    }
+    loopSize
+}
+
+effect chooseTile(possible: List[Char]): Char
+
+def allChoices { program: => Unit / chooseTile }: Unit = {
+    try { program() } with chooseTile { possible =>
+        possible.foreach { choice => resume(choice) }
+    }
+}
+
+def findBrokenTile(grid: Array[Array[Char]], height: Int, width: Int): Option[(Int, Int)] = {
+    var result = None()
+    boundary {
+        each(0, height) { y =>
+            val row = grid.get(y)
+            each(0, width) { x =>
+                if (row.get(x) == '.') {
+                    result = Some((x, y))
+                    do stop()
+                }
+            }
+        }
+    }
+    result
+}
+
+def completeClosedCircuit(grid: Array[Array[Char]]) = {
+    with on[OutOfBounds].panic
+
+    val height = grid.size()
+    val width = grid.get(0).size()
+
+    val expectedCircuitSize = height * width - grid.foldLeft(0) {
+        (outerAcc, row) => outerAcc + row.foldLeft(0) { (innerAcc, c) => innerAcc + if (c == '#') 1 else 0 }
+    }
+
+    // Idea: An each broken position, find the tiles that would be possible at this point.
+    // Try one of them ("nondeterministically"), add the ones that can be deducted.
+    // Check if there's a (too small) loop starting at that position.
+    // If yes, the choice was wrong. Kill this universe and trust that another one finds the correct choice.
+    // If no, recurse and do the same thing for the next broken position!
+    //
+    // Note after I solved it: The idea checks out, just "add the ones that can be deducted" part is bad for some reason.
+
+    def go(grid: Array[Array[Char]]): Option[Array[Array[Char]]] / chooseTile = {
+        if (findBrokenTile(grid, height, width) is Some((x, y))) {
+            val choices = getPossibleTiles(grid, height, width, x, y)
+            val tile = do chooseTile(choices)
+
+            val gridClone = grid.mapped { row => row.mapped { c => c } }
+            gridClone.get(y).set(x, tile)
+
+            // For some reason, adding this line makes it WORSE! With this line, the algo runs for a long time! Without it, < 1 minute.
+            // addDeductibleTiles(gridClone)
+
+            val loopSize = getLoopSize(gridClone, height, width, x, y)
+            if (loopSize == 0) { // Inconclusive, this did not make a loop yet. Try the next position!
+                go(gridClone)
+            } else if (loopSize < expectedCircuitSize) { // this made a loop that is smaller than it should be! Wrong choice!
+                None()
+            } else { // This completed the loop over the entire board! It's the solution!
+                Some(gridClone)
+            }
+        } else {
+            Some(grid)
+        }
+    }
+
+    var solved: Option[Array[Array[Char]]] = None()
+    boundary {
+        allChoices {
+            solved = go(grid)
+            if (solved.isDefined) do stop() // if a solution was found, jump out of the boundary handler
+        }
+    }
+
+    solved match {
+        case Some(solution) => solution
+        case None() => panic("No solution found!")
+    }
+}
+
 def part2(): Unit / { aocInput, aocResult } = {
-    val input = do aocInput()
-
-    <>
-
-    do aocResult("")
+    val grid = parseGrid(do aocInput())
+    addDeductibleTiles(grid)
+    val solved = completeClosedCircuit(grid)
+    do aocResult(getPrintTime(solved).show)
 }
 
 def testExample() = {
@@ -130,7 +263,7 @@ L..7..
 ...#.."""
 
     val expectedOutput1 = "290521"
-    val expectedOutput2 = ""
+    val expectedOutput2 = "662985"
 
     constantInput(exampleInput) {
         compareResultToExpected(1, expectedOutput1) { part1() }
