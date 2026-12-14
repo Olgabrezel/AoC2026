@@ -199,7 +199,7 @@ def dijkstra[TId, TData](nodes: Map[TId, GraphNode[TId, TData]], startId: TId, e
     var nodes = nodes
 
     nodes = nodes.put(startId, nodes.get(startId).unwrap().setDist(0.0))
-    var Q: BinaryHeap[TId] = empty(nodes.size(), startId)
+    val Q: BinaryHeap[TId] = empty(nodes.size(), startId)
     var enqueued: Set[TId] = empty(compare)
 
     nodes.foreach { (nodeId, node) =>
@@ -223,19 +223,29 @@ def dijkstra[TId, TData](nodes: Map[TId, GraphNode[TId, TData]], startId: TId, e
             if (enqueued.contains(e.toNodeId)) {
                 val toNode = nodes.get(e.toNodeId).unwrap()
                 val newDist = u.dist + e.weight
-                if (newDist < toNode.dist) {
-                    nodes = nodes.put(toNode.id, toNode.setDist(newDist).replacePredecessors(u.id))
-                    val _ = Q.decreaseKey(toNode.id, toNode.dist, newDist) { eq }
-                } else if (newDist == toNode.dist) {
-                    nodes = nodes.put(toNode.id, toNode.addPredecessor(u.id))
+                if (newDist < INFINITY) {
+                    if (newDist < toNode.dist) {
+                        nodes = nodes.put(toNode.id, toNode.setDist(newDist).replacePredecessors(u.id))
+                        val _ = Q.decreaseKey(toNode.id, toNode.dist, newDist) { eq }
+                    } else if (newDist == toNode.dist) {
+                        nodes = nodes.put(toNode.id, toNode.addPredecessor(u.id))
+                    }
                 }
             }
         }
     }
 
     if (endIds is Some(theEndIds)) {
-        var path = Nil()
+        var u = theEndIds.foldLeft(None()) { (acc, endId) =>
+            val n = nodes.get(endId).unwrap()
+            if (acc.isDefined && acc.unwrap().dist < n.dist) acc else Some(n)
+        }.unwrap()
 
+        var path = [u.id]
+        while(u.predecessors is Cons(p, _)) {
+            u = nodes.get(p).unwrap()
+            path = Cons(u.id, path)
+        }
         (nodes, Some(path))
     } else {
         (nodes, None())

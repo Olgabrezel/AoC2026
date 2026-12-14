@@ -150,10 +150,20 @@ def remove[A](l: List[A], element: A) { eq: (A, A) => Bool }: List[A] = l match 
 /// O(N²).
 def distinct(l: List[Int]): List[Int] = distinct(l) { (x, y) => x == y }
 
+/// Computes a list of distinct elements of the list l.
+///
+/// O(N²).
+def distinct(l: List[Char]): List[Char] = distinct(l) { (x, y) => x == y }
+
 /// Compares two list for element-wise equality.
 ///
 /// O(N)
 def equals(left: List[Int], right: List[Int]) = equals(left, right) { (x, y) => x == y }
+
+/// Compares two list for element-wise equality.
+///
+/// O(N)
+def equals(left: List[Char], right: List[Char]) = equals(left, right) { (x, y) => x == y }
 
 /// Check if the list contains the given `element`.
 ///
@@ -223,3 +233,39 @@ def replace(s: String, from: String, to: String): String = {
 
 def reverse(s: String) =
     s.split("").reverse.join("")
+
+
+// Custom comparison functions
+
+/// Compares two-tuples element-wise (first element is more significant)
+def compareTupleWith[A, B](x: (A, B), y: (A, B), compareA: (A, A) => Ordering at {}, compareB: (B, B) => Ordering at {}) = {
+    compareA(x.first, y.first) match {
+        case Less() => Less()
+        case Equal() => compareB(x.second, y.second)
+        case Greater() => Greater()
+    }
+}
+
+/// Compares lists element-wise (earlier elements are more significant; a shorter list is less than a longer list having the shorter one as prefix)
+def compareListWith[A](xs: List[A], ys: List[A], compareA: (A, A) => Ordering at {}) = {
+    def go(zipped: List[OneOrBoth[A, A]]): Ordering = zipped match {
+        case Cons(This(x), _) => Greater()
+        case Cons(Both(x, y), rest) => compareA(x, y) match {
+            case Less() => Less()
+            case Equal() => go(rest)
+            case Greater() => Greater()
+        }
+        case Cons(That(y), _) => Less()
+        case Nil() => Equal()
+    }
+
+    go(xs.zipLongest(ys))
+}
+
+// Application: Comparison function for (Int, Int)-Tuples
+def compareIntTuple(x: (Int, Int), y: (Int, Int)) =
+    compareTupleWith(x, y, box compareInt, box compareInt)
+
+// Application: Comparison function for List[(Int, Int)] lists.
+def compareIntTupleList(xs: List[(Int, Int)], ys: List[(Int, Int)]) =
+    compareListWith(xs, ys, box compareIntTuple)

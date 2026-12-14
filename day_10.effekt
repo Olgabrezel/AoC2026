@@ -1,0 +1,135 @@
+import aoc
+import nonstdlib
+
+import exception
+import map
+import set
+
+val DAY = 10
+
+def parseInput(input: String): List[Array[Array[Char]]] = {
+    input.split("\n\n").map { reg =>
+        fromList(reg.split("\n")).mapped { row => fromList(row.splitChars()) }
+    }
+}
+
+def createGraph(reg: Array[Array[Char]]) = {
+    val height = reg.size()
+    val width = reg.get(0).size()
+
+    var graph = map::empty(box compareIntTuple)
+    var robots = []
+    var shelters = []
+    each(0, height) { y =>
+        val row = reg.get(y)
+        each(0, width) { x =>
+            var c = row.get(x)
+            if (c != '#') {
+                val edges = [(-1, 0), (1, 0), (0, -1), (0, 1)]
+                    .filter { case (dx, dy) => x + dx >= 0 && x + dx < width && y + dy >= 0 && y + dy < height && reg.get(y).get(x) != '#' }
+                    .map { case (dx, dy) => GraphEdge((x + dx, y + dy), 1.0) }
+                graph = graph.put((x, y), newGraphNode((x, y), edges, ()))
+                c match {
+                    case '@' => robots = Cons((x, y), robots)
+                    case 'S' => shelters = Cons((x, y), shelters)
+                    case '.' => ()
+                    case _ => panic("Unexpected tile in createGraph: " ++ c.show)
+                }
+            }
+        }
+    }
+    (graph, robots, shelters)
+}
+
+// effect getPermutation[A](l: List[A]): List[A]
+
+// def allPermutations[A] { program: => Unit / getPermutation[A] }: Unit = {
+//     def go(l: List[A]): List[List[A]] = {
+//         with on[OutOfBounds].panic
+//         l match {
+//             case Nil() => [l]
+//             case Cons(_, Nil()) => [l]
+//             case Cons(x, xs) => go(xs).flatMap { perm =>
+//                 build(l.size()) { i =>
+//                     perm.take(i).append([x]).append(perm.drop(i))
+//                 }
+//             }
+//         }
+//     }
+
+//     try { program() } with getPermutation[A] { l =>
+//         go(l).foreach { perm => resume(perm) }
+//     }
+// }
+
+def part1(): Unit / { aocInput, aocResult } = {
+    val regions = parseInput(do aocInput())
+    var result = 1
+    regions.foreach { reg =>
+        val (graph, robots, shelters) = createGraph(reg)
+
+        // Conveniently, the i'th robot CAN only reach the i'th shelter.
+        // If only I had noticed this a bit earlier, would have saved me a lot of
+        // shelter-permutation-trouble...
+        val dist = robots.zip(shelters).map { case ((rx, ry), (sx, sy)) =>
+            val (computedGraph, _) = dijkstra(graph, (rx, ry), Some([(sx, sy)]), box compareIntTuple)
+            computedGraph.get((sx, sy)).unwrap().dist
+        }.foldLeft(0.0) { (acc, v) => acc + v }
+
+        result *= dist.toInt
+    }
+
+    do aocResult(result.show)
+}
+
+def part2(): Unit / { aocInput, aocResult } = {
+
+}
+
+def testExample() = {
+    val exampleInput = """###################
+#@#...#@....#@....#
+#.#.#.#.###.#.#####
+#...#.#.#.#.#.#...#
+#.#####.#.#.#.#.#.#
+#....S#...#S#...#S#
+###################
+
+#########################
+#@..#.#@....#@..#.#@....#
+#.###.#.#####.#.#.#####.#
+#.....#.#...#.#.#.#.#...#
+#####.#.#.###.###.#.#.###
+#....S#....S#....S#....S#
+#########################
+
+#########################
+#@..#...#@....#.#@......#
+#.#.#.#.#.#####.#.#.#####
+#.#...#.#.#.....#.#.....#
+#.#######.#.###.#.#####.#
+#...#...#.#...#.#.#...#.#
+#.#.#.###.###.#.#.###.#.#
+#.#....S#.....#S#...#..S#
+#########################"""
+
+    val expectedOutput1 = "48384"
+    val expectedOutput2 = ""
+
+    constantInput(exampleInput) {
+        compareResultToExpected(1, expectedOutput1) { part1() }
+        compareResultToExpected(2, expectedOutput2) { part2() }
+    }
+}
+
+def runOnRealInput() = {
+    fileInput(DAY) {
+        resultToStdout(1) { part1() }
+        resultToStdout(2) { part2() }
+    }
+}
+
+def main() = {
+    testExample()
+    runOnRealInput()
+}
